@@ -185,12 +185,21 @@ function Merge-OpenCodeConfig {
 }
 
 function Install-RtlPlugin {
-    if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return }
+    if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return $false }
     Write-Host "Installing OpenCode RTL plugin (opencode-rtl) for Persian/Arabic display..."
     try {
         & opencode plugin add opencode-rtl 2>&1 | Out-Host
+        & opencode service restart 2>&1 | Out-Host
+        try { & opencode reload 2>&1 | Out-Null } catch { }
+        $listed = & opencode plugin list 2>&1 | Out-String
+        if ($listed -notmatch "opencode-rtl") {
+            Write-Host "RTL plugin not listed yet. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
+            return $false
+        }
+        return $true
     } catch {
-        Write-Host "Could not install opencode-rtl automatically. Run: opencode plugin add opencode-rtl" -ForegroundColor Yellow
+        Write-Host "Could not install opencode-rtl. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
+        return $false
     }
 }
 
