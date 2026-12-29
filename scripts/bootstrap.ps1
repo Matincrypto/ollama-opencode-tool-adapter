@@ -186,14 +186,15 @@ function Merge-OpenCodeConfig {
 
 function Install-RtlPlugin {
     if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return $false }
-    Write-Host "Installing OpenCode RTL plugin (opencode-rtl) for Persian/Arabic display..."
+    Write-Host "Installing OpenCode RTL plugin (opencode-rtl)..."
     try {
+        try { & opencode plugin remove opencode-rtl 2>&1 | Out-Null } catch { }
         & opencode plugin add opencode-rtl 2>&1 | Out-Host
         & opencode service restart 2>&1 | Out-Host
         try { & opencode reload 2>&1 | Out-Null } catch { }
         $listed = & opencode plugin list 2>&1 | Out-String
         if ($listed -notmatch "opencode-rtl") {
-            Write-Host "RTL plugin not listed yet. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
+            Write-Host "RTL plugin not listed. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
             return $false
         }
         return $true
@@ -221,13 +222,11 @@ if ($Interactive) {
 Ensure-Model -ModelId $Model
 Write-EnvFile -ModelId $Model -AdapterPort $Port
 $hasOc = Ensure-OpenCodeCli
-$rtlLang = $null
-if ($EnableRtl) { $rtlLang = "fa" }
-Merge-OpenCodeConfig -ModelId $Model -AdapterPort $Port -RtlLang $rtlLang
 if ($EnableRtl -and $hasOc) {
-    Install-RtlPlugin
-    try { & opencode reload 2>&1 | Out-Null } catch { }
+    Install-RtlPlugin | Out-Null
 }
+$rtlLang = if ($EnableRtl) { "fa" } else { $null }
+Merge-OpenCodeConfig -ModelId $Model -AdapterPort $Port -RtlLang $rtlLang
 
 Write-Step "Starting adapter stack"
 & (Join-Path $RepoRoot "scripts\start-stack.ps1")
