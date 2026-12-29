@@ -193,11 +193,13 @@ function Install-RtlPlugin {
         & opencode service restart 2>&1 | Out-Host
         try { & opencode reload 2>&1 | Out-Null } catch { }
         $listed = & opencode plugin list 2>&1 | Out-String
-        if ($listed -notmatch "opencode-rtl") {
-            Write-Host "RTL plugin not listed. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
-            return $false
+        if ($listed -match "opencode-rtl") { return $true }
+        $log = Join-Path $env:USERPROFILE ".local\share\opencode\log\opencode.log"
+        if ((Test-Path $log) -and (Get-Content $log -Tail 40 | Out-String) -match "opencode-rtl") {
+            return $true
         }
-        return $true
+        Write-Host "Run: .\scripts\ensure-opencode-rtl.ps1 if RTL is missing" -ForegroundColor Yellow
+        return $false
     } catch {
         Write-Host "Could not install opencode-rtl. Run: .\scripts\ensure-opencode-rtl.ps1" -ForegroundColor Yellow
         return $false
