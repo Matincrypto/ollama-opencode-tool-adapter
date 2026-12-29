@@ -1,0 +1,18 @@
+[
+  {
+    "id": "qwen2.5-coder:7b",
+    "label": "Qwen2.5 Coder 7B (lighter, good for tools)"
+  },
+  {
+    "id": "qwen2.5-coder:14b",
+    "label": "Qwen2.5 Coder 14B (stronger, more VRAM)"
+  },
+  {
+    "id": "deepseek-coder-v2:16b",
+    "label": "DeepSeek Coder V2 16B"
+  },
+  {
+    "id": "codellama:13b",
+    "label": "Code Llama 13B"
+  }
+]

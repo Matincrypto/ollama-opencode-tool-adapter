@@ -1,0 +1,1 @@
+"""Local Tool Calling Adapter for Ollama and OpenCode."""
