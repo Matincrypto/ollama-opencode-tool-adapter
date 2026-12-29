@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
 from app.main import app
 
 client = TestClient(app)
@@ -78,6 +79,23 @@ def test_models_proxy(mock_list):
     r = client.get("/v1/models")
     assert r.status_code == 200
     assert r.json()["data"][0]["id"] == "qwen2.5-coder:7b"
+
+
+@patch("app.routes.chat.OllamaClient.chat_completions", new_callable=AsyncMock)
+def test_keep_alive_forwarded_to_ollama(mock_chat, monkeypatch):
+    monkeypatch.setenv("OLLAMA_KEEP_ALIVE", "-1")
+    get_settings.cache_clear()
+    mock_chat.return_value = {
+        "id": "chatcmpl-k",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+    }
+    client.post(
+        "/v1/chat/completions",
+        json={"model": "qwen2.5-coder:7b", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    payload = mock_chat.await_args.args[0]
+    assert payload["keep_alive"] == -1
+    get_settings.cache_clear()
 
 
 @patch("app.routes.chat.OllamaClient.chat_completions", new_callable=AsyncMock)

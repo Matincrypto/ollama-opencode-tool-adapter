@@ -78,8 +78,21 @@ while ((Get-Date) -lt $deadline) {
     try {
         Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2 | Out-Null
         Write-Host "Adapter is up: $healthUrl (PID $($proc.Id), logs: $logOut, $logErr)"
-        Write-Host "OpenCode default model is in $env:USERPROFILE\.config\opencode\opencode.json"
-        Write-Host "Run: opencode"
+        $model = if ($env:DEFAULT_MODEL) { $env:DEFAULT_MODEL } else { "qwen2.5-coder:7b" }
+        $warmup = @{
+            model    = $model
+            stream   = $false
+            messages = @(@{ role = "user"; content = "." })
+        } | ConvertTo-Json -Depth 5
+        try {
+            Invoke-RestMethod -Method Post `
+                -Uri "http://${adapterHost}:${port}/v1/chat/completions" `
+                -ContentType "application/json" -Body $warmup -TimeoutSec 180 | Out-Null
+            Write-Host "Model warmed up (OLLAMA_KEEP_ALIVE from .env keeps weights loaded)"
+        } catch {
+            Write-Host "Model warmup skipped: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+        Write-Host "OpenCode: opencode <your-project-folder>"
         exit 0
     } catch {
         Start-Sleep -Seconds 1

@@ -2,9 +2,11 @@
 param(
     [string]$Model = "qwen2.5-coder:7b",
     [int]$Port = 11435,
+    [string]$ProjectPath = "",
     [switch]$Interactive,
     [switch]$LaunchOpenCode,
-    [switch]$SkipModelPull
+    [switch]$SkipModelPull,
+    [switch]$EnableRtl
 )
 
 $ErrorActionPreference = "Stop"
@@ -136,7 +138,11 @@ function Write-EnvFile {
     }
     $lines = @()
     if (Test-Path $envPath) { $lines = @(Get-Content $envPath) }
-    $map = @{ "DEFAULT_MODEL" = $ModelId; "ADAPTER_PORT" = "$AdapterPort" }
+    $map = @{
+        "DEFAULT_MODEL"     = $ModelId
+        "ADAPTER_PORT"      = "$AdapterPort"
+        "OLLAMA_KEEP_ALIVE" = "-1"
+    }
     foreach ($key in $map.Keys) {
         $found = $false
         for ($j = 0; $j -lt $lines.Count; $j++) {
@@ -170,9 +176,43 @@ function Ensure-OpenCodeCli {
 }
 
 function Merge-OpenCodeConfig {
-    param([string]$ModelId, [int]$AdapterPort)
+    param([string]$ModelId, [int]$AdapterPort, [string]$RtlLang)
     $merge = Join-Path $RepoRoot "scripts\merge_opencode_config.py"
-    & .\.venv\Scripts\python.exe $merge --model $ModelId --port $AdapterPort
+    $args = @("--model", $ModelId, "--port", "$AdapterPort")
+    if ($RtlLang) { $args += @("--rtl", $RtlLang) }
+    & .\.venv\Scripts\python.exe $merge @args
+}
+
+function Install-RtlPlugin {
+    if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return }
+    Write-Host "Installing OpenCode RTL plugin (opencode-rtl) for Persian/Arabic display..."
+    try {
+        & opencode plugin add opencode-rtl 2>&1 | Out-Host
+    } catch {
+        Write-Host "Could not install opencode-rtl automatically. Run: opencode plugin add opencode-rtl" -ForegroundColor Yellow
+    }
+}
+
+function Resolve-OpenCodeDirectory {
+    param([string]$ExplicitPath)
+    $candidates = @()
+    if ($ExplicitPath) { $candidates += $ExplicitPath }
+    if ($env:OPENCODE_WORKDIR) { $candidates += $env:OPENCODE_WORKDIR }
+    foreach ($c in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($c)) { continue }
+        $resolved = $c.Trim()
+        if (Test-Path -LiteralPath $resolved) {
+            return (Resolve-Path -LiteralPath $resolved).Path
+        }
+        Write-Host "Project path not found: $resolved" -ForegroundColor Yellow
+    }
+    if ($Interactive) {
+        $ask = Read-Host "مسیر پوشهٔ پروژه‌ای که می‌خواهید روی آن کار کنید (نه پوشه adapter)"
+        if (-not [string]::IsNullOrWhiteSpace($ask) -and (Test-Path -LiteralPath $ask)) {
+            return (Resolve-Path -LiteralPath $ask).Path
+        }
+    }
+    return $null
 }
 
 # --- run ---
@@ -193,7 +233,10 @@ if ($Interactive) {
 Ensure-Model -ModelId $Model
 Write-EnvFile -ModelId $Model -AdapterPort $Port
 $hasOc = Ensure-OpenCodeCli
-Merge-OpenCodeConfig -ModelId $Model -AdapterPort $Port
+$rtlLang = $null
+if ($EnableRtl) { $rtlLang = "fa" }
+Merge-OpenCodeConfig -ModelId $Model -AdapterPort $Port -RtlLang $rtlLang
+if ($EnableRtl -and $hasOc) { Install-RtlPlugin }
 
 Write-Step "Starting adapter stack"
 & (Join-Path $RepoRoot "scripts\start-stack.ps1")
@@ -210,9 +253,20 @@ Ready:
 if ($LaunchOpenCode) {
     if (-not $hasOc) { $hasOc = Ensure-OpenCodeCli }
     if ($hasOc) {
+        $workDir = Resolve-OpenCodeDirectory -ExplicitPath $ProjectPath
         Write-Step "Launching OpenCode"
-        & opencode
+        if ($workDir) {
+            Write-Host "Workspace: $workDir"
+            & opencode $workDir
+        } else {
+            Write-Host @"
+OpenCode needs your real project folder, not the adapter repo.
+  .\start.ps1 -Project C:\path\to\your\app
+  or: `$env:OPENCODE_WORKDIR = 'C:\path\to\your\app'
+"@ -ForegroundColor Yellow
+            & opencode
+        }
     } else {
-        Write-Host "OpenCode not available. Start adapter is running; install CLI and run: opencode" -ForegroundColor Yellow
+        Write-Host "OpenCode not available. Start adapter is running; install CLI and run: opencode <project-dir>" -ForegroundColor Yellow
     }
 }

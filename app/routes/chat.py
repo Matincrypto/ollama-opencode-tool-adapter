@@ -90,6 +90,13 @@ async def chat_completions(request: Request):
     if not payload.get("model"):
         payload["model"] = settings.default_model
 
+    if settings.ollama_keep_alive and "keep_alive" not in payload:
+        raw = settings.ollama_keep_alive.strip()
+        if raw.lstrip("-").isdigit():
+            payload["keep_alive"] = int(raw)
+        else:
+            payload["keep_alive"] = raw
+
     tools = body.get("tools") if isinstance(body.get("tools"), list) else None
 
     client = OllamaClient(settings)

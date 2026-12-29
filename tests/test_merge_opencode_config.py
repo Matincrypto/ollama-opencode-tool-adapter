@@ -43,6 +43,19 @@ def test_merge_preserves_existing_model_metadata(tmp_path: Path):
     assert data["providers"]["ollama-adapter"]["settings"]["baseURL"] == "http://127.0.0.1:11435/v1"
 
 
+def test_merge_adds_rtl_plugin(tmp_path: Path):
+    cfg = tmp_path / "opencode.json"
+    merge_config(model_id="m:1", adapter_port=11435, config_path=cfg, rtl_language="fa")
+    data = json.loads(cfg.read_text(encoding="utf-8"))
+    plugins = data["plugins"]
+    assert any(
+        (p == "opencode-rtl") or (isinstance(p, dict) and p.get("package") == "opencode-rtl")
+        for p in plugins
+    )
+    rtl = next(p for p in plugins if isinstance(p, dict) and p.get("package") == "opencode-rtl")
+    assert rtl["options"]["language"] == "fa"
+
+
 def test_merge_reads_utf8_bom(tmp_path: Path):
     cfg = tmp_path / "opencode.json"
     cfg.write_bytes(

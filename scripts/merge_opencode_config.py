@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 PROVIDER_ID = "ollama-adapter"
+RTL_PLUGIN = "opencode-rtl"
 
 
 def _default_config_path() -> Path:
@@ -39,11 +40,46 @@ def _provider_block(model_id: str, adapter_port: int) -> dict[str, Any]:
     }
 
 
+def _rtl_plugin_entry(language: str) -> dict[str, Any]:
+    return {
+        "package": RTL_PLUGIN,
+        "options": {
+            "language": language,
+            "systemGuidance": True,
+            "isolateUserMessages": "auto",
+            "isolateAssistantText": "auto",
+            "forceDirection": "auto",
+        },
+    }
+
+
+def merge_rtl_plugin(data: dict[str, Any], *, language: str = "fa") -> None:
+    """Add or update opencode-rtl for Persian/Arabic terminal bidi (community plugin)."""
+    entry = _rtl_plugin_entry(language)
+    plugins = data.get("plugins")
+    if not isinstance(plugins, list):
+        data["plugins"] = [entry]
+        return
+    for i, item in enumerate(plugins):
+        if item == RTL_PLUGIN:
+            plugins[i] = entry
+            return
+        if isinstance(item, dict) and item.get("package") == RTL_PLUGIN:
+            merged_opts = dict(entry["options"])
+            existing = item.get("options")
+            if isinstance(existing, dict):
+                merged_opts.update(existing)
+            plugins[i] = {**item, "options": merged_opts}
+            return
+    plugins.append(entry)
+
+
 def merge_config(
     *,
     model_id: str,
     adapter_port: int,
     config_path: Path,
+    rtl_language: str | None = None,
 ) -> dict[str, Any]:
     config_path.parent.mkdir(parents=True, exist_ok=True)
     if config_path.is_file():
@@ -96,6 +132,8 @@ def merge_config(
     providers[PROVIDER_ID] = merged_provider
     data["providers"] = providers
     data["model"] = f"{PROVIDER_ID}/{model_id}"
+    if rtl_language:
+        merge_rtl_plugin(data, language=rtl_language)
 
     with config_path.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
@@ -108,9 +146,20 @@ def main() -> None:
     parser.add_argument("--model", required=True, help="Ollama model id, e.g. qwen2.5-coder:7b")
     parser.add_argument("--port", type=int, default=11435, help="Adapter listen port")
     parser.add_argument("--config", type=Path, default=None, help="Path to opencode.json")
+    parser.add_argument(
+        "--rtl",
+        default=None,
+        metavar="LANG",
+        help="Enable opencode-rtl plugin (e.g. fa for Persian, ar for Arabic)",
+    )
     args = parser.parse_args()
     path = args.config or _default_config_path()
-    merge_config(model_id=args.model, adapter_port=args.port, config_path=path)
+    merge_config(
+        model_id=args.model,
+        adapter_port=args.port,
+        config_path=path,
+        rtl_language=args.rtl,
+    )
     print(f"Updated OpenCode config: {path}")
     print(f"Default model: {PROVIDER_ID}/{args.model}")
 

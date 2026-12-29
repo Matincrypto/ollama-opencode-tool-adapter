@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     adapter_port: int = Field(default=11435, validation_alias="ADAPTER_PORT")
     debug: bool = Field(default=False, validation_alias="DEBUG")
     request_timeout: float = Field(default=600.0, validation_alias="REQUEST_TIMEOUT")
+    ollama_keep_alive: str = Field(
+        default="-1",
+        validation_alias="OLLAMA_KEEP_ALIVE",
+        description='Ollama model retention (e.g. -1, 30m, 24h). -1 keeps loaded while adapter is used.',
+    )
 
     @property
     def ollama_v1_base(self) -> str:
