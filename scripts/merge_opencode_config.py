@@ -46,9 +46,14 @@ def _rtl_plugin_entry(language: str) -> dict[str, Any]:
         "options": {
             "language": language,
             "systemGuidance": True,
-            "isolateUserMessages": "auto",
-            "isolateAssistantText": "auto",
-            "forceDirection": "auto",
+            "isolateUserMessages": "always",
+            "isolateAssistantText": "always",
+            "forceDirection": "rtl",
+            "alignRtlParagraphs": True,
+            "rtlWrapColumn": 88,
+            "rtlAlignColumn": 88,
+            "includeLanguageHint": True,
+            "notifyOnStart": True,
         },
     }
 
@@ -68,7 +73,9 @@ def merge_rtl_plugin(data: dict[str, Any], *, language: str = "fa") -> None:
             merged_opts = dict(entry["options"])
             existing = item.get("options")
             if isinstance(existing, dict):
-                merged_opts.update(existing)
+                for key, value in existing.items():
+                    if key not in merged_opts or key == "language":
+                        merged_opts[key] = value
             plugins[i] = {**item, "options": merged_opts}
             return
     plugins.append(entry)

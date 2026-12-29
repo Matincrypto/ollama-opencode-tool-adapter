@@ -13,6 +13,7 @@ $ErrorActionPreference = "Stop"
 if (-not $PSScriptRoot) { $PSScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 Set-Location $RepoRoot
+. (Join-Path $PSScriptRoot "workspace.ps1")
 
 function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -193,28 +194,6 @@ function Install-RtlPlugin {
     }
 }
 
-function Resolve-OpenCodeDirectory {
-    param([string]$ExplicitPath)
-    $candidates = @()
-    if ($ExplicitPath) { $candidates += $ExplicitPath }
-    if ($env:OPENCODE_WORKDIR) { $candidates += $env:OPENCODE_WORKDIR }
-    foreach ($c in $candidates) {
-        if ([string]::IsNullOrWhiteSpace($c)) { continue }
-        $resolved = $c.Trim()
-        if (Test-Path -LiteralPath $resolved) {
-            return (Resolve-Path -LiteralPath $resolved).Path
-        }
-        Write-Host "Project path not found: $resolved" -ForegroundColor Yellow
-    }
-    if ($Interactive) {
-        $ask = Read-Host "مسیر پوشهٔ پروژه‌ای که می‌خواهید روی آن کار کنید (نه پوشه adapter)"
-        if (-not [string]::IsNullOrWhiteSpace($ask) -and (Test-Path -LiteralPath $ask)) {
-            return (Resolve-Path -LiteralPath $ask).Path
-        }
-    }
-    return $null
-}
-
 # --- run ---
 Write-Host "Local Tool Adapter | model=$Model | adapter port=$Port" -ForegroundColor Green
 
@@ -236,7 +215,10 @@ $hasOc = Ensure-OpenCodeCli
 $rtlLang = $null
 if ($EnableRtl) { $rtlLang = "fa" }
 Merge-OpenCodeConfig -ModelId $Model -AdapterPort $Port -RtlLang $rtlLang
-if ($EnableRtl -and $hasOc) { Install-RtlPlugin }
+if ($EnableRtl -and $hasOc) {
+    Install-RtlPlugin
+    try { & opencode reload 2>&1 | Out-Null } catch { }
+}
 
 Write-Step "Starting adapter stack"
 & (Join-Path $RepoRoot "scripts\start-stack.ps1")
@@ -252,21 +234,18 @@ Ready:
 
 if ($LaunchOpenCode) {
     if (-not $hasOc) { $hasOc = Ensure-OpenCodeCli }
-    if ($hasOc) {
-        $workDir = Resolve-OpenCodeDirectory -ExplicitPath $ProjectPath
-        Write-Step "Launching OpenCode"
-        if ($workDir) {
-            Write-Host "Workspace: $workDir"
-            & opencode $workDir
-        } else {
-            Write-Host @"
-OpenCode needs your real project folder, not the adapter repo.
-  .\start.ps1 -Project C:\path\to\your\app
-  or: `$env:OPENCODE_WORKDIR = 'C:\path\to\your\app'
-"@ -ForegroundColor Yellow
-            & opencode
-        }
-    } else {
-        Write-Host "OpenCode not available. Start adapter is running; install CLI and run: opencode <project-dir>" -ForegroundColor Yellow
+    if (-not $hasOc) {
+        Write-Host "OpenCode not available. Adapter is running." -ForegroundColor Yellow
+        exit 0
     }
+    Write-Step "Launching OpenCode"
+    $workDir = Resolve-AdapterWorkspace -ExplicitPath $ProjectPath -PromptIfMissing:($Interactive -or $LaunchOpenCode)
+    if (-not $workDir) {
+        Write-Error @"
+Project path required.
+  .\start.ps1 -Project C:\Users\WALLEX\Projects\YOUR_APP
+Saved path file: $(Join-Path $env:USERPROFILE '.config\opencode\adapter-workspace.txt')
+"@
+    }
+    Start-OpenCodeInWorkspace -WorkDir $workDir
 }
