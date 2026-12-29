@@ -47,7 +47,8 @@ def merge_config(
 ) -> dict[str, Any]:
     config_path.parent.mkdir(parents=True, exist_ok=True)
     if config_path.is_file():
-        with config_path.open(encoding="utf-8") as f:
+        # Windows editors (Notepad, PowerShell) often write UTF-8 with BOM.
+        with config_path.open(encoding="utf-8-sig") as f:
             data: dict[str, Any] = json.load(f)
     else:
         data = {"$schema": "https://opencode.ai/config.json"}

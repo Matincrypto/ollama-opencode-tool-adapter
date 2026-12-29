@@ -60,7 +60,8 @@ try {
 }
 
 $pidFile = Join-Path $root ".adapter.pid"
-$logFile = Join-Path $root "adapter.log"
+$logOut = Join-Path $root "adapter.log"
+$logErr = Join-Path $root "adapter.err.log"
 $python = Join-Path $root ".venv\Scripts\python.exe"
 
 Write-Host "Starting adapter on http://${adapterHost}:${port} ..."
@@ -68,7 +69,7 @@ $proc = Start-Process -FilePath $python -ArgumentList @(
     "-m", "uvicorn", "app.main:app",
     "--host", $adapterHost,
     "--port", $port
-) -WorkingDirectory $root -PassThru -RedirectStandardOutput $logFile -RedirectStandardError $logFile -WindowStyle Hidden
+) -WorkingDirectory $root -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr -WindowStyle Hidden
 
 $proc.Id | Set-Content -Path $pidFile -Encoding ascii
 
@@ -76,7 +77,7 @@ $deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline) {
     try {
         Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2 | Out-Null
-        Write-Host "Adapter is up: $healthUrl (PID $($proc.Id), log: $logFile)"
+        Write-Host "Adapter is up: $healthUrl (PID $($proc.Id), logs: $logOut, $logErr)"
         Write-Host "OpenCode default model is in $env:USERPROFILE\.config\opencode\opencode.json"
         Write-Host "Run: opencode"
         exit 0
@@ -84,4 +85,4 @@ while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 1
     }
 }
-Write-Error "Adapter failed to start. See $logFile"
+Write-Error "Adapter failed to start. See $logOut and $logErr"

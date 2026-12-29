@@ -6,3 +6,4 @@ __pycache__/
 *.log
 .adapter.pid
 adapter.log
+adapter.err.log

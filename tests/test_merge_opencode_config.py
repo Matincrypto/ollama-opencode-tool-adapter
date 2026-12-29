@@ -43,6 +43,16 @@ def test_merge_preserves_existing_model_metadata(tmp_path: Path):
     assert data["providers"]["ollama-adapter"]["settings"]["baseURL"] == "http://127.0.0.1:11435/v1"
 
 
+def test_merge_reads_utf8_bom(tmp_path: Path):
+    cfg = tmp_path / "opencode.json"
+    cfg.write_bytes(
+        b"\xef\xbb\xbf" + b'{"providers":{"other":{"name":"x"}}}'
+    )
+    merge_config(model_id="m:1", adapter_port=11435, config_path=cfg)
+    data = json.loads(cfg.read_text(encoding="utf-8"))
+    assert data["model"] == "ollama-adapter/m:1"
+
+
 def test_merge_preserves_other_providers(tmp_path: Path):
     cfg = tmp_path / "opencode.json"
     cfg.write_text(
