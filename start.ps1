@@ -1,11 +1,18 @@
 ﻿# One command: adapter + OpenCode in YOUR project folder (not this repo).
-# Usage:  .\start.ps1 -Project C:\path\to\your\app
+# Usage:  .\start.ps1 -Project "C:\path with spaces\your\app"
 param(
     [Parameter(Mandatory = $false)]
     [string]$Project = "",
     [switch]$NoRtl,
-    [switch]$SetWorkspaceOnly
+    [switch]$SetWorkspaceOnly,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$ProjectRest
 )
+# Paths with spaces must be quoted; this joins extra tokens: Desktop\QC code\qc
+if ($ProjectRest -and $ProjectRest.Count -gt 0) {
+    $tail = ($ProjectRest -join " ").Trim()
+    if ($Project) { $Project = "$Project $tail" } else { $Project = $tail }
+}
 if ($SetWorkspaceOnly) {
     . "$PSScriptRoot\scripts\workspace.ps1"
     if (-not $Project) {
